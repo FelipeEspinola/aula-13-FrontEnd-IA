@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>InovaWeb Dashboard</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <style>
+    :root {
+      --primary: #1976d2;
+      --primary-dark: #0d47a1;
+      --bg: #f4f6f8;
+      --card: #fff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: Inter, system-ui, Arial, sans-serif;
+      margin: 0; padding: 0;
+      background: var(--bg);
+      color: #222;
+    }
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 1rem;
+      text-align: center;
+    }
+    nav {
+      display: flex;
+      justify-content: center;
+      gap: 0.5rem;
+      background: #fff;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+      flex-wrap: wrap;
+      padding: 0.6rem;
+    }
+    nav button {
+      background: var(--primary);
+      border: none;
+      padding: 0.6rem 0.9rem;
+      font-size: 0.95rem;
+      cursor: pointer;
+      color: #fff;
+      border-radius: 8px;
+      transition: transform .12s, background .12s, opacity .12s;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    nav button:hover { transform: translateY(-2px); background: #1565c0; }
+    nav button.active { background: var(--primary-dark); }
+    nav button:disabled { background: #9e9e9e; cursor: not-allowed; opacity: .9; transform: none; }
+
+    main {
+      max-width: 1000px;
+      margin: 2rem auto;
+      background: var(--card);
+      border-radius: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.07);
+      padding: 1.6rem;
+      min-height: 380px;
+    }
+    h2 { margin: 0 0 0.6rem 0; color: #222; }
+
+    .loader { text-align:center; padding:2rem; color: #444; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 1rem;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    th, td {
+      padding: 0.75rem;
+      border-bottom: 1px solid #eee;
+      text-align: left;
+      vertical-align: middle;
+    }
+    thead th { background: #e3f2fd; font-weight: 600; }
+    tbody tr:hover td { background: #fbfbfb; }
+
+    /* seleção */
+    .prod-row { cursor: pointer; transition: background .08s; }
+    .prod-row.selected td { background: #e8f4ff; }
+
+    .small {
+      font-size: 0.9rem;
+      padding: 0.35rem 0.5rem;
+      border-radius: 6px;
+      border: 1px solid #ddd;
+      background: #fafafa;
+    }
+
+    .btn-delete {
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: #d32f2f;
+      font-size: 1rem;
+    }
+    .btn-delete:hover { color: #b71c1c; }
+
+    @media (max-width: 720px) {
+      main { padding: 1rem; }
+      nav { gap: 0.4rem; }
+      th, td { padding: 0.5rem; font-size: 0.95rem; }
+      nav button { padding: 0.45rem 0.6rem; font-size: 0.9rem; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>InovaWeb Dashboard</h1>
+    <p>Administre produtos e vendas de forma dinâmica</p>
+  </header>
+
+  <nav>
+    <button id="btn-produtos" class="active"><i class="fa-solid fa-box"></i> Produtos</button>
+    <button id="btn-vendas"><i class="fa-solid fa-cart-shopping"></i> Vendas</button>
+    <button id="btn-add-produto"><i class="fa-solid fa-plus"></i> Adicionar Produto</button>
+    <button id="btn-registrar-venda"><i class="fa-solid fa-cash-register"></i> Registrar Venda</button>
+  </nav>
+
+  <main id="app"></main>
+
+  <script>
+    // "APIs" simuladas
+    const api = {
+      produtos: () => new Promise(res => setTimeout(() => res([
+        { id: 1, nome: "Notebook", estoque: 12, preco: 3500 },
+        { id: 2, nome: "Mouse", estoque: 50, preco: 80 },
+        { id: 3, nome: "Teclado", estoque: 30, preco: 120 }
+      ]), 400)),
+      vendas: () => new Promise(res => setTimeout(() => res([]), 200))
+    };
+
+    // Estado
+    let produtos = [];
+    let vendas = [];
+    let selectedProductId = null; // id do produto selecionado
+
+    // Elementos
+    const app = document.getElementById('app');
+    const btnProdutos = document.getElementById('btn-produtos');
+    const btnVendas = document.getElementById('btn-vendas');
+    const btnAddProduto = document.getElementById('btn-add-produto');
+    const btnRegistrarVenda = document.getElementById('btn-registrar-venda');
+
+    function setActive(btn) {
+      [btnProdutos, btnVendas].forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+
+    function renderLoader() {
+      app.innerHTML = `<div class="loader"><i class="fa-solid fa-spinner fa-spin"></i> Carregando...</div>`;
+    }
+
+    // ----------------------
+    // RENDER PRODUTOS
+    // ----------------------
+    async function renderProdutos() {
+      renderLoader();
+      if (!produtos.length) produtos = await api.produtos();
+
+      function updateUI() {
+        app.innerHTML = `
+          <h2>Produtos</h2>
+          <table>
+            <thead>
+              <tr>
+                <th style="width:48px">Selecionar</th>
+                <th>ID</th>
+                <th>Nome</th>
+                <th>Estoque</th>
+                <th>Preço (R$)</th>
+                <th style="width:64px">Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${produtos.map(p => `
+                <tr class="prod-row ${selectedProductId === p.id ? 'selected' : ''}" data-id="${p.id}">
+                  <td>
+                    <input type="radio" name="selectedProd" value="${p.id}" ${selectedProductId === p.id ? 'checked' : ''}/>
+                  </td>
+                  <td>${p.id}</td>
+                  <td contenteditable="true" data-field="nome" data-id="${p.id}">${escapeHtml(p.nome)}</td>
+                  <td contenteditable="true" data-field="estoque" data-id="${p.id}">${p.estoque}</td>
+                  <td contenteditable="true" data-field="preco" data-id="${p.id}">${parseFloat(p.preco).toFixed(2)}</td>
+                  <td>
+                    <button class="btn-delete" data-action="delete-prod" data-id="${p.id}" title="Excluir produto">
+                      <i class="fa-solid fa-trash"></i>
+                    </button>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+          <p style="margin-top:.6rem; color:#666; font-size:.95rem">
+            Selecione um produto (clique na linha ou no círculo) e depois clique em <strong>Registrar Venda</strong>.
+          </p>
+        `;
+
+        // Helper: seleção por rádio
+        document.querySelectorAll('input[name="selectedProd"]').forEach(r => {
+          r.addEventListener('change', e => {
+            selectedProductId = parseInt(e.target.value);
+            updateSelectionUI();
+            updateRegistrarState();
+          });
+        });
+
+        // Clique na linha seleciona
+        document.querySelectorAll('.prod-row').forEach(row => {
+          row.addEventListener('click', e => {
+            // ignore clicks em botões ou em cells editáveis
+            if (e.target.closest('button') || e.target.isContentEditable || e.target.tagName === 'INPUT') return;
+            const id = parseInt(row.dataset.id);
+            selectedProductId = id;
+            updateSelectionUI();
+            updateRegistrarState();
+          });
+        });
+
+        // Edição inline (contenteditable)
+        document.querySelectorAll('[contenteditable="true"]').forEach(cell => {
+          cell.addEventListener('blur', e => {
+            const id = parseInt(e.target.dataset.id);
+            const field = e.target.dataset.field;
+            let value = e.target.innerText.trim();
+
+            if (field === 'estoque' || field === 'preco') {
+              // aceitar vírgula decimal
+              value = value.replace(',', '.');
+              const parsed = parseFloat(value);
+              if (isNaN(parsed)) {
+                alert('Valor inválido. Use número para estoque/preço.');
+                renderProdutos(); // recarrega para restaurar valor
+                return;
+              } else {
+                if (field === 'estoque') value = Math.floor(parsed);
+                else value = parsed;
+              }
+            }
+            const idx = produtos.findIndex(x => x.id === id);
+            if (idx > -1) {
+              produtos[idx][field] = value;
+              // re-render para formatar preço (e manter seleção)
+              renderProdutos();
+            }
+          });
+        });
+
+        // Deletar produto
+        document.querySelectorAll('[data-action="delete-prod"]').forEach(btn => {
+          btn.addEventListener('click', e => {
+            const id = parseInt(btn.dataset.id);
+            if (!confirm('Tem certeza que deseja excluir este produto?')) return;
+            produtos = produtos.filter(p => p.id !== id);
+            // se o produto excluído estava selecionado, limpar seleção
+            if (selectedProductId === id) selectedProductId = null;
+            renderProdutos();
+            updateRegistrarState();
+          });
+        });
+      }
+
+      updateUI();
+    }
+
+    // Atualiza visual da seleção (linha + radio)
+    function updateSelectionUI() {
+      document.querySelectorAll('.prod-row').forEach(row => {
+        const id = parseInt(row.dataset.id);
+        if (id === selectedProductId) {
+          row.classList.add('selected');
+          const radio = row.querySelector('input[type="radio"]');
+          if (radio) radio.checked = true;
+        } else {
+          row.classList.remove('selected');
+          const radio = row.querySelector('input[type="radio"]');
+          if (radio) radio.checked = false;
+        }
+      });
+    }
+
+    // ----------------------
+    // RENDER VENDAS
+    // ----------------------
+    async function renderVendas() {
+      renderLoader();
+      // vendas já está no estado (pode vir da api num caso real)
+      app.innerHTML = `
+        <h2>Vendas</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Produto</th>
+              <th>Quantidade</th>
+              <th>Total (R$)</th>
+              <th>Data</th>
+              <th>Ações</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${vendas.map((v, idx) => `
+              <tr data-sale-index="${idx}">
+                <td>${v.id}</td>
+                <td>${escapeHtml(v.produto)}</td>
+                <td>${v.quantidade}</td>
+                <td>${parseFloat(v.total).toFixed(2)}</td>
+                <td>${v.data}</td>
+                <td>
+                  <button class="btn-delete" data-action="delete-venda" data-index="${idx}" title="Excluir venda">
+                    <i class="fa-solid fa-trash"></i>
+                  </button>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+
+      // excluir venda
+      document.querySelectorAll('[data-action="delete-venda"]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = parseInt(btn.dataset.index);
+          if (!confirm('Tem certeza que deseja excluir esta venda?')) return;
+          vendas.splice(idx, 1);
+          renderVendas();
+        });
+      });
+    }
+
+    // ----------------------
+    // AÇÕES NAVBAR
+    // ----------------------
+    btnProdutos.addEventListener('click', () => {
+      setActive(btnProdutos);
+      renderProdutos();
+    });
+
+    btnVendas.addEventListener('click', () => {
+      setActive(btnVendas);
+      renderVendas();
+    });
+
+    btnAddProduto.addEventListener('click', () => {
+      const novoId = produtos.length ? Math.max(...produtos.map(p => p.id)) + 1 : 1;
+      const novo = { id: novoId, nome: "Novo Produto", estoque: 0, preco: 0 };
+      produtos.push(novo);
+      // selecionar o novo produto para facilitar registro
+      selectedProductId = novoId;
+      // se estiver na view produtos, renderiza; senão, muda para produtos
+      setActive(btnProdutos);
+      renderProdutos();
+      updateRegistrarState();
+    });
+
+    btnRegistrarVenda.addEventListener('click', () => {
+      if (!selectedProductId) {
+        alert('Selecione um produto antes de registrar a venda.');
+        return;
+      }
+      const prod = produtos.find(p => p.id === selectedProductId);
+      if (!prod) {
+        alert('Produto selecionado não encontrado (talvez foi excluído).');
+        selectedProductId = null;
+        updateRegistrarState();
+        return;
+      }
+      // criar venda (quantidade 1 por padrão — você pode ajustar)
+      const nextId = vendas.length ? Math.max(...vendas.map(v => v.id)) + 1 : 100;
+      const venda = {
+        id: nextId,
+        produto: prod.nome,
+        quantidade: 1,
+        total: parseFloat(prod.preco) || 0,
+        data: new Date().toISOString().slice(0,10)
+      };
+      vendas.push(venda);
+
+      // feedback e render das vendas se estiver na aba Vendas
+      alert(`Venda registrada: ${venda.quantidade}x ${venda.produto}`);
+      if (btnVendas.classList.contains('active')) {
+        renderVendas();
+      } else {
+        // caso esteja em Produtos, mantém a view (mas você pode mudar para Vendas se preferir)
+        // Aqui vamos apenas atualizar a view atual (produtos)
+        renderProdutos();
+      }
+    });
+
+    // controla estado do botão registrar (desabilita se não houver seleção)
+    function updateRegistrarState() {
+      btnRegistrarVenda.disabled = !selectedProductId;
+    }
+
+    // ----------------------
+    // Utilitários
+    // ----------------------
+    function escapeHtml(str) {
+      return String(str)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#39;');
+    }
+
+    // inicialização
+    (async function init() {
+      // carregar dados iniciais
+      produtos = await api.produtos();
+      vendas = await api.vendas();
+      selectedProductId = null;
+      updateRegistrarState();
+      renderProdutos();
+    })();
+  </script>
+</body>
+</html>
